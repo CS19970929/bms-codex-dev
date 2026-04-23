@@ -38,26 +38,37 @@ UINT16 FlashReadOneHalfWord(UINT32 faddr) {
 
 FLASH_Status FlashWriteOneHalfWord(uint32_t StartAddr,uint16_t Buffer) {
 	FLASH_Status result;
+	FLASH_Status eraseResult;
 	FLASH_Unlock();
 	FLASH_ClearFlag(FLASH_FLAG_EOP | FLASH_FLAG_PGERR | FLASH_FLAG_WRPERR);
-	while(FLASH_ErasePage(StartAddr) != FLASH_COMPLETE);
-	result = FLASH_ProgramHalfWord(StartAddr,Buffer);
+	eraseResult = FLASH_ErasePage(StartAddr);
+	if(eraseResult == FLASH_COMPLETE) {
+		result = FLASH_ProgramHalfWord(StartAddr,Buffer);
+	}
+	else {
+		result = eraseResult;
+	}
 	FLASH_Lock();
 	return result;
 }
 
-void APPFlashErase(uint16_t Sector)
+static FLASH_Status APPFlashErase(uint32_t PageAddr)
 {
+	FLASH_Status result;
 	FLASH_Unlock();
 	FLASH_ClearFlag(FLASH_FLAG_EOP | FLASH_FLAG_PGERR | FLASH_FLAG_WRPERR);
-	while(FLASH_ErasePage(FLASH_ADDR_APP_START + Sector * 1024) != FLASH_COMPLETE);
+	result = FLASH_ErasePage(PageAddr);
 	FLASH_Lock();
+	return result;
 }
 
-void FlashWrite(uint32_t StartAddr,uint8_t* Buffer,uint16_t Length)
+static FLASH_Status FlashWrite(uint32_t StartAddr,uint8_t* Buffer,uint16_t Length)
 {
+	FLASH_Status result;
 	uint16_t TempBuffer = 0;
 	uint16_t i;
+
+	result = FLASH_COMPLETE;
 	FLASH_Unlock();
 	FLASH_ClearFlag(FLASH_FLAG_EOP | FLASH_FLAG_PGERR | FLASH_FLAG_WRPERR);
 	for(i = 0; i < Length; i += 2)
@@ -67,9 +78,30 @@ void FlashWrite(uint32_t StartAddr,uint8_t* Buffer,uint16_t Length)
 		{
 			TempBuffer &= ((Buffer[i + 1] << 8) | 0x00FF);
 		}
-		FLASH_ProgramHalfWord(StartAddr + i,TempBuffer);
+		result = FLASH_ProgramHalfWord(StartAddr + i,TempBuffer);
+		if(result != FLASH_COMPLETE) {
+			break;
+		}
 	}
 	FLASH_Lock();
+	return result;
+}
+
+static uint8_t AppFlashIsWriteRangeValid(uint32_t StartAddr,uint16_t Length)
+{
+	if((0 == Length) || (Length > FLASH_PAGE_SIZE_BYTES)) {
+		return 0;
+	}
+	if(StartAddr < FLASH_ADDR_APP_START) {
+		return 0;
+	}
+	if((StartAddr + Length) > FLASH_ADDR_APP_END) {
+		return 0;
+	}
+	if(((StartAddr - FLASH_ADDR_APP_START) % FLASH_PAGE_SIZE_BYTES) != 0U) {
+		return 0;
+	}
+	return 1;
 }
 
 uint16_t Sci_CRC16RTU( uint8_t * pszBuf, uint16_t unLength)
@@ -206,6 +238,9 @@ void Sci_ReadRegsDecode( struct RS485MSG *s ) {
 void Sci_WrRegsDecode(struct RS485MSG *s) {
 	uint16_t	u16WrRegNum;
 	uint16_t	u16SciRegStartAddr;
+	uint16_t	u16WriteLength;
+	uint32_t	u32WriteAddr;
+	FLASH_Status FlashResult;
 
 	u16SciRegStartAddr = s->u16Buffer[3] + (s->u16Buffer[2] << 8);
 	u16WrRegNum = s->u16Buffer[5] + (s->u16Buffer[4] << 8);
@@ -221,22 +256,43 @@ void Sci_WrRegsDecode(struct RS485MSG *s) {
 			break;
 			
 		case RS485_CMD_ADDR_FLASH_UPGRATE:
-			if(u16WrRegNum <= 1033) {
-				APPFlashErase(u8FlashReceiveCnt);
-				//下面这个传值会不会出问题
-				FlashWrite(FLASH_ADDR_APP_START + 1024*u8FlashReceiveCnt, &s->u16Buffer[7], 1024);
-				++u8FlashReceiveCnt;		//忘了加，最后加了这句完成！
+			u16WriteLength = u16WrRegNum;
+			u32WriteAddr = FLASH_ADDR_APP_START + ((uint32_t)u8FlashReceiveCnt * FLASH_PAGE_SIZE_BYTES);
+			if(AppFlashIsWriteRangeValid(u32WriteAddr, u16WriteLength)) {
+				FlashResult = APPFlashErase(u32WriteAddr);
+				if(FlashResult == FLASH_COMPLETE) {
+					FlashResult = FlashWrite(u32WriteAddr, &s->u16Buffer[7], u16WriteLength);
+				}
+				if(FlashResult == FLASH_COMPLETE) {
+					++u8FlashReceiveCnt;
+				}
+				else {
+					s ->AckType = RS485_ACK_NEG;
+					s ->ErrorType = RS485_ERROR_NULL;
+				}
 			}
 			else {
 				s ->AckType = RS485_ACK_NEG;
-				s ->ErrorType = RS485_ERROR_CMD_INVALID;
+				s ->ErrorType = RS485_ERROR_DATA_INVALID;
 			}
 			break;
 			
 		case RS485_CMD_ADDR_FLASH_COMPLETE:
 			if(u16WrRegNum == 1) {
-				FlashWriteOneHalfWord(FLASH_ADDR_UPDATE_FLAG, FLASH_TO_APP_VALUE);
-				u8FlagUdFinishE2PROM = 1;
+				if(IAP_IsAppImageValid()) {
+					FlashResult = FlashWriteOneHalfWord(FLASH_ADDR_UPDATE_FLAG, FLASH_TO_APP_VALUE);
+					if(FlashResult == FLASH_COMPLETE) {
+						u8FlagUdFinishE2PROM = 1;
+					}
+					else {
+						s ->AckType = RS485_ACK_NEG;
+						s ->ErrorType = RS485_ERROR_NULL;
+					}
+				}
+				else {
+					s ->AckType = RS485_ACK_NEG;
+					s ->ErrorType = RS485_ERROR_DATA_INVALID;
+				}
 			}
 			else {
 				s ->AckType = RS485_ACK_NEG;
@@ -668,8 +724,8 @@ void Sci2_CommonUpper_Rx_Deal(struct RS485MSG *s ) {
 						if((s->u16Buffer[6] != 0 && s->ptr_no == (s->u16Buffer[6] + 8))
 							||(s->u16Buffer[6] == 0 && s->ptr_no == s->u16Buffer[5]+(s->u16Buffer[4]<<8)+8)) {
 							s->csr = RS485_STA_RX_COMPLETE;
-							USART1->CR1 &= ~(1<<2);
-							USART1->CR1 &= ~(1<<5);
+							USART2->CR1 &= ~(1<<2);
+							USART2->CR1 &= ~(1<<5);
 						}
 					}
 					break;

@@ -14,8 +14,15 @@
 //没有什么中低容量产品，只会用C8和R8，均为64K，	 每页1KB。系统存储器3KB。
 #define FLASH_ADDR_IAP_START 			0x08000000		//IAP=7K，这个地方出了一次问题，修改后大于6K，侧面反映编译出来的Zi-data也是flash的东西
 #define FLASH_ADDR_APP_START 			0x08001C00		//APP=64-7-1-1=55K
+#define FLASH_ADDR_PARAM_VER_ADD        0x0800F000
+#define FLASH_ADDR_WAKE_TYPE            0x0800F400
 #define FLASH_ADDR_UPDATE_FLAG 			0x0800F800		//升级标志位，1K
 #define FLASH_ADDR_SLEEP_FLAG           0x0800FC00		//休眠关键指令，1K
+#define FLASH_ADDR_APP_END              FLASH_ADDR_PARAM_VER_ADD
+#define FLASH_PAGE_SIZE_BYTES           1024U
+
+#define APP_SRAM_START                  0x20000000U
+#define APP_SRAM_END                    0x20002000U
 
 #define FLASH_TO_IAP_VALUE				((UINT16)0x00AB)
 #define FLASH_TO_APP_VALUE				((UINT16)0xFFFF)
@@ -89,5 +96,6 @@ extern uint8_t u8FlagUdFinishE2PROM;
 extern uint8_t u8FlagUdFinish;
 
 void __delay_ms(INT16 nms);
+uint8_t IAP_IsAppImageValid(void);
 
 #endif /* __MAIN_H */

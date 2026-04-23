@@ -42,26 +42,23 @@ UINT8 g_u810msClockCnt = 0;
 int main(void)
 {
 	SystemInit();
-	if (FlashReadOneHalfWord(FLASH_ADDR_UPDATE_FLAG) == FLASH_TO_APP_VALUE)
+	if ((FlashReadOneHalfWord(FLASH_ADDR_UPDATE_FLAG) == FLASH_TO_APP_VALUE) && IAP_IsAppImageValid())
 	{
 		IAP_To_APP_Jump();
 	}
-	else
+
+	InitIO();
+	InitDelay();
+	InitUSART_CommonUpper();
+	InitTimer();
+	InitSystemWakeUp(); // 少了这个初始化函数导致写出错，miss
+	while (1)
 	{
-		InitIO();
-		InitDelay();
-		InitUSART_CommonUpper();
-		InitTimer();
-		InitSystemWakeUp(); // 少了这个初始化函数导致写出错，miss
-		while (1)
-		{
-			App_SysTime();
-			App_UpgrateFaultMonitor();
-			App_FlashUpgrate();
-			App_UpdateFinishChk(); // 升级结束判断
-		}
+		App_SysTime();
+		App_UpgrateFaultMonitor();
+		App_FlashUpgrate();
+		App_UpdateFinishChk(); // 升级结束判断
 	}
-	return 0;
 }
 
 void InitIO(void)
@@ -95,10 +92,39 @@ void InitSystemWakeUp(void)
 	MCUO_PWSV_CTR = 1;
 }
 
+uint8_t IAP_IsAppImageValid(void)
+{
+	uint32_t u32AppStack;
+	uint32_t u32AppResetHandler;
+	uint32_t u32AppResetHandlerAddr;
+
+	u32AppStack = *(__IO uint32_t *)FLASH_ADDR_APP_START;
+	u32AppResetHandler = *(__IO uint32_t *)(FLASH_ADDR_APP_START + 4);
+	u32AppResetHandlerAddr = u32AppResetHandler & 0xFFFFFFFEU;
+
+	if ((u32AppStack == 0xFFFFFFFFU) || (u32AppResetHandler == 0xFFFFFFFFU))
+	{
+		return 0;
+	}
+	if ((u32AppStack < APP_SRAM_START) || (u32AppStack > APP_SRAM_END))
+	{
+		return 0;
+	}
+	if ((u32AppResetHandler & 0x1U) == 0)
+	{
+		return 0;
+	}
+	if ((u32AppResetHandlerAddr < FLASH_ADDR_APP_START) || (u32AppResetHandlerAddr >= FLASH_ADDR_APP_END))
+	{
+		return 0;
+	}
+	return 1;
+}
+
 // 使用reset不需要deinit相关寄存器
 void IAP_To_APP_Jump(void)
 {
-	if (((*(__IO uint32_t *)FLASH_ADDR_APP_START) & 0x2FFE0000) == 0x20000000)
+	if (IAP_IsAppImageValid())
 	{ // 判断APP区是否有代码
 		// 使用reset不需要了
 		/*
