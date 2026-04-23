@@ -1,0 +1,33 @@
+.repo-backups/
+
+# IDE
+.vscode/
+.vs/
+*.suo
+*.user
+
+# .NET build output
+**/bin/
+**/obj/
+**/packages/
+
+# Keil / JLink generated output
+**/Objects/
+**/Listings/
+**/DebugConfig/
+**/*.uvoptx
+**/*.uvguix*
+**/*.axf
+**/*.bin
+**/*.hex
+**/*.map
+**/*.o
+**/*.d
+**/*.crf
+**/*.dep
+**/*.iex
+**/*.sct
+**/*.lnp
+**/*.build_log.htm
+**/JLinkLog.txt
+**/JLinkSettings.ini
