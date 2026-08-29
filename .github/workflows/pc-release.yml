@@ -6,16 +6,22 @@ on:
       - "CommomUpper_32Series/**"
       - ".github/workflows/pc-release.yml"
       - "bms-workspace.json"
+  push:
+    branches:
+      - master
+    paths:
+      - "CommomUpper_32Series/**"
+      - ".github/workflows/pc-release.yml"
+      - "bms-workspace.json"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  pc-release-diagnostic:
+  pc-release:
     runs-on: windows-latest
     timeout-minutes: 15
-    continue-on-error: true
 
     steps:
       - name: Checkout
@@ -32,9 +38,3 @@ jobs:
             /restore `
             /p:Configuration=Release `
             /warnaserror
-
-      - name: Note migration status
-        if: always()
-        shell: pwsh
-        run: |
-          Write-Host "This job is diagnostic until Office interop and all external build dependencies are fully reproducible on CI."
