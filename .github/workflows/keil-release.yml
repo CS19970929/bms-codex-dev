@@ -1,0 +1,69 @@
+name: keil-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keil-o2-release:
+    runs-on: [self-hosted, Windows, Keil]
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify Keil O2 configuration
+        shell: pwsh
+        run: |
+          $projects = @(
+            "a002-c022/CommomBQ769x0_16series_030C8T6_C.uvprojx",
+            "IAP_030/IAP_030/Users/IAP_030.uvprojx"
+          )
+
+          foreach ($project in $projects) {
+            [xml]$xml = Get-Content $project
+            $targets = @($xml.Project.Targets.Target)
+            foreach ($target in $targets) {
+              $optim = [string]$target.TargetOption.TargetArmAds.Cads.Optim
+              if ($optim -ne "2") {
+                throw "$project target '$($target.TargetName)' is Optim=$optim; production release requires Keil O2 (Optim=2)."
+              }
+            }
+          }
+
+      - name: Build APP and IAP
+        shell: pwsh
+        run: |
+          if (-not $env:KEIL_UV4) {
+            throw "Set KEIL_UV4 on the self-hosted runner to the full path of UV4.exe."
+          }
+
+          New-Item -ItemType Directory -Force -Path "build/keil" | Out-Null
+
+          & $env:KEIL_UV4 -b "a002-c022/CommomBQ769x0_16series_030C8T6_C.uvprojx" -j0 -o "build/keil/app.log"
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content "build/keil/app.log" -ErrorAction SilentlyContinue
+            throw "APP Keil build failed with exit code $LASTEXITCODE"
+          }
+
+          & $env:KEIL_UV4 -b "IAP_030/IAP_030/Users/IAP_030.uvprojx" -j0 -o "build/keil/iap.log"
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content "build/keil/iap.log" -ErrorAction SilentlyContinue
+            throw "IAP Keil build failed with exit code $LASTEXITCODE"
+          }
+
+          Get-Content "build/keil/app.log"
+          Get-Content "build/keil/iap.log"
+
+      - name: Upload Keil logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keil-release-logs
+          path: build/keil/*.log
+          if-no-files-found: warn
