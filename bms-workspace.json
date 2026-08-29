@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "components": {
+    "app": {
+      "kind": "firmware",
+      "mcu": "STM32F030C8",
+      "path": "a002-c022",
+      "project": "a002-c022/CommomBQ769x0_16series_030C8T6_C.uvprojx",
+      "source_roots": ["a002-c022/Code"],
+      "toolchain": "ARMCC5 5.06 update 7",
+      "release_optimization": "O2",
+      "keil_optim_value": 3
+    },
+    "iap": {
+      "kind": "firmware",
+      "mcu": "STM32F030C8",
+      "path": "IAP_030/IAP_030",
+      "project": "IAP_030/IAP_030/Users/IAP_030.uvprojx",
+      "source_roots": ["IAP_030/IAP_030/Source", "IAP_030/IAP_030/Include"],
+      "toolchain": "ARMCC5 5.06 update 7",
+      "release_optimization": "O2",
+      "keil_optim_value": 3
+    },
+    "pc": {
+      "kind": "desktop",
+      "runtime": ".NET Framework 4.8",
+      "path": "CommomUpper_32Series/CommomUpper_32Series",
+      "project": "CommomUpper_32Series/CommomUpper_32Series/CommomUpper_32Series.csproj",
+      "release_configuration": "Release"
+    }
+  },
+  "quality": {
+    "vendor_paths": [
+      "a002-c022/Libraries",
+      "a002-c022/Drivers",
+      "IAP_030/IAP_030/STM32F0xx_StdPeriph_Driver"
+    ],
+    "critical_path_fragments": [
+      "protect",
+      "protection",
+      "mos",
+      "flash",
+      "iap",
+      "boot",
+      "startup",
+      "watchdog",
+      "wdg",
+      "interrupt",
+      "isr",
+      "protocol",
+      "modbus",
+      "can",
+      "uart",
+      "sci"
+    ],
+    "test_roots": ["tests/host"],
+    "forbidden_compiler_flags": ["-Ofast", "-ffast-math"]
+  },
+  "host_test_suites": [
+    {
+      "name": "quality-smoke",
+      "sources": ["tests/host/quality_smoke.c"],
+      "includes": []
+    }
+  ]
+}

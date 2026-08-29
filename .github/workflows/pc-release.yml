@@ -1,0 +1,41 @@
+name: pc-release
+
+on:
+  pull_request:
+    paths:
+      - "CommomUpper_32Series/**"
+      - ".github/workflows/pc-release.yml"
+      - "bms-workspace.json"
+  push:
+    branches:
+      - master
+    paths:
+      - "CommomUpper_32Series/**"
+      - ".github/workflows/pc-release.yml"
+      - "bms-workspace.json"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  pc-release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build upper-computer Release
+        shell: pwsh
+        run: |
+          msbuild "CommomUpper_32Series/CommomUpper_32Series/CommomUpper_32Series.csproj" `
+            /m `
+            /restore `
+            /p:Configuration=Release `
+            /warnaserror
