@@ -170,6 +170,8 @@ def check_workspace(manifest: dict) -> int:
         if component.get("kind") == "firmware":
             if component.get("release_optimization") != "O2":
                 failures.append(f"component {name}: release_optimization must be O2")
+            if not isinstance(component.get("keil_optim_value"), int):
+                failures.append(f"component {name}: keil_optim_value must be declared explicitly")
             for source_root in component.get("source_roots", []):
                 if not (ROOT / source_root).exists():
                     failures.append(f"component {name}: source root does not exist: {source_root}")
@@ -224,18 +226,21 @@ def check_release_o2_for_changed_components(manifest: dict, changed: list[str]) 
     changed_owned = owned_firmware_files(manifest, changed)
     components = firmware_components_for_paths(manifest, changed_owned)
 
-    # Keil uVision ARMCC project format uses value 2 for Optimization Level 2.
-    expected_keil_value = "2"
+    # uVision stores the optimization drop-down selection as an index, not the
+    # literal -O number. For the ARMCC5 projects in this repository:
+    # 0=Default, 1=O0, 2=O1, 3=O2, 4=O3. The required value is declared per
+    # component in bms-workspace.json so future toolchain migrations are explicit.
     for name in sorted(components):
         component = manifest["components"][name]
         project = ROOT / component["project"]
         if project.suffix.lower() != ".uvprojx":
             continue
+        expected = str(component["keil_optim_value"])
         actual = keil_global_optim_value(project)
-        if actual != expected_keil_value:
+        if actual != expected:
             failures.append(
                 f"{name}: firmware source changed but {component['project']} has Keil Optim={actual!r}; "
-                f"release gate requires Optim={expected_keil_value} (O2)"
+                f"release gate requires explicit {component['release_optimization']} (Optim={expected})"
             )
     return failures
 
