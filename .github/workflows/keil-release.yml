@@ -17,7 +17,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify Keil O2 configuration
+      - name: Verify explicit ARMCC5 O2 configuration
         shell: pwsh
         run: |
           $projects = @(
@@ -29,9 +29,19 @@ jobs:
             [xml]$xml = Get-Content $project
             $targets = @($xml.Project.Targets.Target)
             foreach ($target in $targets) {
+              $compiler = [string]$target.pCCUsed
+              $uac6 = [string]$target.uAC6
               $optim = [string]$target.TargetOption.TargetArmAds.Cads.Optim
-              if ($optim -ne "2") {
-                throw "$project target '$($target.TargetName)' is Optim=$optim; production release requires Keil O2 (Optim=2)."
+
+              if ($uac6 -ne "0" -or $compiler -notmatch "ARMCC") {
+                throw "$project target '$($target.TargetName)' is not the declared ARMCC5 production toolchain: $compiler"
+              }
+
+              # uVision ARMCC5 optimization selection index:
+              # 0=Default, 1=O0, 2=O1, 3=O2, 4=O3.
+              # Require explicit O2 instead of relying on compiler default.
+              if ($optim -ne "3") {
+                throw "$project target '$($target.TargetName)' is Optim=$optim; production release requires explicit ARMCC5 O2 (Optim=3)."
               }
             }
           }
