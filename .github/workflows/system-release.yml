@@ -1,0 +1,65 @@
+name: system-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_name:
+        description: "Release identifier, e.g. v1.2.3 or customer-build-20260829"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    uses: ./.github/workflows/quality-gate.yml
+
+  pc:
+    needs: quality
+    uses: ./.github/workflows/pc-release.yml
+
+  firmware:
+    needs: [quality, pc]
+    uses: ./.github/workflows/keil-release.yml
+
+  release-manifest:
+    needs: [quality, pc, firmware]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate unified release manifest
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ inputs.release_name }}
+        run: |
+          python3 tools/bms.py release-manifest
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path("build/release-manifest.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          data["release_name"] = os.environ["RELEASE_NAME"]
+          data["gates"] = {
+              "host_quality_gate": "PASS",
+              "pc_release": "PASS",
+              "keil_app_iap_o2": "PASS"
+          }
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+          cat build/release-manifest.json
+
+      - name: Upload release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: bms-${{ inputs.release_name }}-manifest
+          path: build/release-manifest.json
+          if-no-files-found: error
