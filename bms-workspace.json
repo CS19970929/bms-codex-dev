@@ -7,7 +7,9 @@
       "path": "a002-c022",
       "project": "a002-c022/CommomBQ769x0_16series_030C8T6_C.uvprojx",
       "source_roots": ["a002-c022/Code"],
-      "release_optimization": "O2"
+      "toolchain": "ARMCC5 5.06 update 7",
+      "release_optimization": "O2",
+      "keil_optim_value": 3
     },
     "iap": {
       "kind": "firmware",
@@ -15,7 +17,9 @@
       "path": "IAP_030/IAP_030",
       "project": "IAP_030/IAP_030/Users/IAP_030.uvprojx",
       "source_roots": ["IAP_030/IAP_030/Source", "IAP_030/IAP_030/Include"],
-      "release_optimization": "O2"
+      "toolchain": "ARMCC5 5.06 update 7",
+      "release_optimization": "O2",
+      "keil_optim_value": 3
     },
     "pc": {
       "kind": "desktop",
