@@ -4,8 +4,8 @@ This repository is managed as one product workspace rather than three unrelated 
 
 | Component | Path | Production mode |
 |---|---|---|
-| APP firmware | `a002-c022` | STM32F030C8, Keil O2 |
-| IAP / bootloader | `IAP_030/IAP_030` | STM32F030C8, Keil O2 |
+| APP firmware | `a002-c022` | STM32F030C8, ARMCC5 O2 |
+| IAP / bootloader | `IAP_030/IAP_030` | STM32F030C8, ARMCC5 O2 |
 | PC upper computer | `CommomUpper_32Series/CommomUpper_32Series` | .NET Framework 4.8 Release |
 
 The machine-readable source of truth is [`bms-workspace.json`](bms-workspace.json).
@@ -52,27 +52,46 @@ The normal PR quality gate performs:
 
 - workspace/path validation;
 - changed-code safety policy checks;
-- O2 configuration enforcement when firmware source is changed;
+- explicit O2 configuration enforcement when project-owned firmware source is changed;
 - Cppcheck on changed project-owned firmware code;
 - host C tests compiled with strict warnings at O0 and O2;
 - O0/O2 differential-output comparison;
 - ASan + UBSan execution;
 - critical-code/test coupling.
 
-The PC project has a separate Windows Release build workflow.
+The PC project is independently built on `windows-latest` in Release with warnings treated as errors.
 
-The real production firmware build has a separate self-hosted Keil workflow because GitHub-hosted runners do not provide the licensed manufacturing toolchain.
+The real production firmware build uses a self-hosted Windows + Keil runner because GitHub-hosted runners do not provide the licensed ARMCC5 manufacturing toolchain.
+
+For the current ARMCC5 uVision projects the template requires explicit O2 (`Optim=3`). Existing production project settings are not silently rewritten by this template; they must be migrated and validated on target hardware before the first release under the new gate.
+
+## Unified system release
+
+After the Keil self-hosted runner is configured, use **Actions -> system-release -> Run workflow** and supply a release identifier.
+
+The release workflow executes:
+
+```text
+quality-gate
+    -> PC Release /warnaserror
+    -> Keil APP + IAP explicit O2 build
+    -> unified release-manifest artifact
+```
+
+The manifest is generated only after all three software gates pass.
 
 ## Release rule
 
-A firmware release is not approved by GitHub CI alone. The release path is:
+A firmware release is not approved by GitHub CI alone. The complete release path is:
 
 ```text
 AI/developer change
     -> Pull Request
     -> quality-gate
-    -> PC Release check (if applicable)
-    -> Keil O2 production build
+    -> PC Release check
+    -> system-release
+       -> Keil APP + IAP O2
+       -> release manifest
     -> target-board / HIL regression
     -> release
 ```
