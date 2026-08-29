@@ -1,0 +1,40 @@
+name: pc-release
+
+on:
+  pull_request:
+    paths:
+      - "CommomUpper_32Series/**"
+      - ".github/workflows/pc-release.yml"
+      - "bms-workspace.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pc-release-diagnostic:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build upper-computer Release
+        shell: pwsh
+        run: |
+          msbuild "CommomUpper_32Series/CommomUpper_32Series/CommomUpper_32Series.csproj" `
+            /m `
+            /restore `
+            /p:Configuration=Release `
+            /warnaserror
+
+      - name: Note migration status
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "This job is diagnostic until Office interop and all external build dependencies are fully reproducible on CI."
